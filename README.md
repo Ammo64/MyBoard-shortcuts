@@ -38,3 +38,7 @@ irm https://raw.githubusercontent.com/Ammo64/MyBoard-shortcuts/main/uninstall.ps
 
 - `MyBoardShortcuts.cs`: a small program that watches for the four key combos with a low-level keyboard hook and ignores every other key.
 - `install.ps1`: compiles it into `C:\ProgramData\MyBoard-shortcuts`, then creates two scheduled tasks: one starts the program when you sign in, and one opens the admin CMD.
+
+## License
+
+[MIT](LICENSE): free to use, change and share.
