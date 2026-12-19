@@ -3,6 +3,8 @@
 //   Win+X  minimizes the active window
 //   Win+Q  opens CMD as admin (runs the "MyBoardShortcuts-AdminCmd" scheduled task, no UAC prompt)
 //   Win+Delete  shuts the PC down
+//   Win+B  opens the default browser
+//   Win+C  opens the Claude desktop app (if installed; does nothing otherwise)
 // Windows reserves Win+Z / Win+X, so a low-level keyboard hook is used. The hook only
 // compares a few numbers per key press; the program sleeps in GetMessage otherwise.
 using System;
@@ -10,6 +12,8 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.IO;
+using Microsoft.Win32;
 
 static class MyBoardShortcuts
 {
@@ -37,7 +41,7 @@ static class MyBoardShortcuts
     const int WH_KEYBOARD_LL = 13, WM_KEYDOWN = 0x100, WM_SYSKEYDOWN = 0x104;
     const uint WM_SYSCOMMAND = 0x112, WM_APP_ACTION = 0x8001, LLKHF_INJECTED = 0x10;
     const int SC_CLOSE = 0xF060, SC_MINIMIZE = 0xF020;
-    const int VK_LWIN = 0x5B, VK_RWIN = 0x5C, VK_Z = 0x5A, VK_X = 0x58, VK_Q = 0x51, VK_DELETE = 0x2E;
+    const int VK_LWIN = 0x5B, VK_RWIN = 0x5C, VK_Z = 0x5A, VK_X = 0x58, VK_Q = 0x51, VK_DELETE = 0x2E, VK_B = 0x42, VK_C = 0x43;
 
     static uint mainThread;
     static HookProc hookProc = Hook; // kept in a field so the GC never collects it
@@ -62,6 +66,8 @@ static class MyBoardShortcuts
                 if (vk == VK_Z) SendToActive(SC_CLOSE);
                 else if (vk == VK_X) SendToActive(SC_MINIMIZE);
                 else if (vk == VK_DELETE) Shutdown();
+                else if (vk == VK_B) OpenBrowser();
+                else if (vk == VK_C) OpenClaude();
                 else OpenAdminCmd();
             }
             catch { }
@@ -78,7 +84,7 @@ static class MyBoardShortcuts
             if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
             {
                 var k = (KBD)Marshal.PtrToStructure(lParam, typeof(KBD));
-                if ((k.flags & LLKHF_INJECTED) == 0 && (k.vk == VK_Z || k.vk == VK_X || k.vk == VK_Q || k.vk == VK_DELETE)
+                if ((k.flags & LLKHF_INJECTED) == 0 && (k.vk == VK_Z || k.vk == VK_X || k.vk == VK_Q || k.vk == VK_DELETE || k.vk == VK_B || k.vk == VK_C)
                     && ((GetAsyncKeyState(VK_LWIN) & 0x8000) != 0 || (GetAsyncKeyState(VK_RWIN) & 0x8000) != 0))
                 {
                     // harmless dummy key so releasing Win doesn't pop open the Start menu
@@ -111,6 +117,49 @@ static class MyBoardShortcuts
         psi.UseShellExecute = false;
         psi.CreateNoWindow = true;
         Process.Start(psi).Dispose();
+    }
+
+    // Finds the default https handler (e.g. firefox.exe, chrome.exe) and starts it on its home page.
+    static void OpenBrowser()
+    {
+        string exe = null;
+        using (var choice = Registry.CurrentUser.OpenSubKey(
+            @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice"))
+        {
+            string progId = choice == null ? null : choice.GetValue("ProgId") as string;
+            if (progId != null)
+                using (var cmd = Registry.ClassesRoot.OpenSubKey(progId + @"\shell\open\command"))
+                {
+                    string line = cmd == null ? null : cmd.GetValue("") as string;
+                    if (!string.IsNullOrEmpty(line))
+                    {
+                        line = line.Trim();
+                        if (line.StartsWith("\"")) { int end = line.IndexOf('"', 1); if (end > 1) exe = line.Substring(1, end - 1); }
+                        else { int sp = line.IndexOf(' '); exe = sp > 0 ? line.Substring(0, sp) : line; }
+                    }
+                }
+        }
+        if (exe != null && File.Exists(exe)) { Process.Start(exe).Dispose(); return; }
+        Shell("microsoft-edge:"); // fallback: Edge ships with every Windows 10/11
+    }
+
+    // Claude desktop: Microsoft Store / MSIX install first, then the older per-user install.
+    static void OpenClaude()
+    {
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (Directory.Exists(Path.Combine(local, @"Packages\Claude_pzs8sxrjxfjjc")))
+        { Shell(@"shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude"); return; }
+        string old = Path.Combine(local, @"AnthropicClaude\claude.exe");
+        if (File.Exists(old)) Process.Start(old).Dispose();
+        // not installed: do nothing
+    }
+
+    static void Shell(string target)
+    {
+        var psi = new ProcessStartInfo(target);
+        psi.UseShellExecute = true;
+        var p = Process.Start(psi);
+        if (p != null) p.Dispose();
     }
 
     static void OpenAdminCmd()

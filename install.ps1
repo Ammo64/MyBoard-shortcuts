@@ -3,6 +3,8 @@
 #   Win+X       minimize the active window
 #   Win+Q       open CMD as administrator (no UAC prompt)
 #   Win+Delete  shut down the PC
+#   Win+B       open the default browser
+#   Win+C       open Claude (if installed)
 #
 # One-line install (PowerShell):
 #   irm https://raw.githubusercontent.com/Ammo64/MyBoard-shortcuts/main/install.ps1 | iex
@@ -70,3 +72,5 @@ Write-Host '  Win+Z       close window'
 Write-Host '  Win+X       minimize window'
 Write-Host '  Win+Q       admin CMD'
 Write-Host '  Win+Delete  shut down'
+Write-Host '  Win+B       default browser'
+Write-Host '  Win+C       Claude (if installed)'
